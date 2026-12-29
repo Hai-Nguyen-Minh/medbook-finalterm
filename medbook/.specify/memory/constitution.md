@@ -1,53 +1,25 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 1.0.0 → 1.1.0 (MINOR — thêm mục mới, không đổi nguyên tắc I–VIII)
-Added sections: "Governance cho mã do AI sinh" (3 hard gate + 5 mục kiểm bắt buộc trước khi merge)
-Source: quy trình review Human-AI (HARD GATE 1–3),
-        checklist governance AI (G1, G2, G3, G5, G8)
-Modified principles: none. Removed sections: none.
-Templates requiring updates:
-- .specify/templates/plan-template.md — ⚠ pending manual check (Constitution Check nên nhắc mục Governance cho mã do AI sinh)
-- .specify/templates/tasks-template.md — ⚠ pending manual check (cần task chạy analyze lại trước merge)
-Follow-up TODOs: none.
-
---- Báo cáo v1.0.0 (giữ nguyên để truy vết) ---
-Sync Impact Report
-==================
-Version change: [template, unratified] → 1.0.0
-Rationale: Initial ratification. The constitution file previously contained only unfilled
-template placeholders (no prior principles were ever adopted), so this is the first concrete
-version rather than an amendment — MAJOR 1.0.0 per semantic versioning for initial adoption.
-
-Modified principles: none (first fill of the template; no renames)
+Version change: 1.1.0 → 1.2.0 (MINOR — thêm mục mới, không đổi nguyên tắc I–VIII)
 
 Added sections:
-- Core Principles I–VIII (Không phá hợp đồng đang chạy; Không thêm dependency runtime; Kiến
-  trúc phân lớp, không nhảy tầng; SQL thuần, tham số hóa, không ORM; Đổi trạng thái đồng thời
-  phải an toàn; Không quy tắc nghiệp vụ nào thiếu mã và nguồn quyết định; Tài liệu trước, code
-  sau; Kiểm thử từ tiêu chí chấp nhận, không từ code)
-- Ràng buộc kỹ thuật bổ sung (stack cố định, xác thực demo + quyền sở hữu ở tầng service, lỗi
-  tiếng Việt không lộ SQL, seed idempotent không ghi đè)
-- Cách áp dụng khi viết yêu cầu, thiết kế hoặc task mới (định nghĩa "xong", thứ tự ưu tiên khi
-  mâu thuẫn với tài liệu khác)
-- Governance (quy trình sửa đổi, chính sách versioning, kỳ vọng rà soát tuân thủ)
+- Ràng buộc Đặt chỗ & Đặt hẹn (Booking & Reservation) gồm ba mục:
+  - Nhất quán & chống đua dữ liệu (giao dịch / unique constraint / khóa dòng hoặc idempotency
+    key cho request gửi lại; state machine rõ ràng, không nhảy trạng thái sai quy tắc)
+  - Thời gian & vòng đời giữ chỗ (lưu và đối chiếu theo UTC, chỉ quy đổi khi hiển thị; hết hạn
+    và giải phóng slot idempotent)
+  - Bảo mật, phân quyền & kiểm thử (xác thực/phân quyền/validate trước khi ghi trạng thái; bắt
+    buộc unit + integration test cho đặt trùng đồng thời, hết hạn tự động, gia hạn/xác nhận
+    trước hạn, gọi lại request trùng lặp)
 
-Removed sections: none
+Modified principles: none (nguyên tắc I–VIII giữ nguyên; mục mới bổ sung, không định nghĩa lại).
+Removed sections: none.
 
-Templates requiring updates:
-- .specify/templates/plan-template.md — ⚠ pending manual check (Constitution Check gate should
-  reference principles I–VIII by name; not modified by this command per scope guard)
-- .specify/templates/spec-template.md — ⚠ pending manual check (no direct constitution
-  references expected, but confirm no stale assumptions)
-- .specify/templates/tasks-template.md — ⚠ pending manual check (task categorization should
-  allow surfacing [CẦN XÁC NHẬN] items per Principle VI)
-- .claude/commands/*, .specify/scripts/* — not inspected; out of scope for this command
+Governance: cập nhật mục "Rà soát tuân thủ" để đối chiếu thêm Ràng buộc Đặt chỗ & Đặt hẹn
+(không còn chỉ giới hạn ở tám nguyên tắc cốt lõi).
 
-Follow-up TODOs:
-- None. All placeholders resolved from context/boi-canh-chung/10-nguyen-tac-va-rang-buoc.md
-  and repo inspection (README.md, package.json). RATIFICATION_DATE set to the date this
-  constitution was first ratified in this repo (today), since no earlier ratification date
-  exists anywhere in the project history.
+Follow-up TODOs: none.
 -->
 
 # MedBook Constitution
@@ -145,6 +117,31 @@ KHÔNG BAO GIỜ được ghi đè dữ liệu do người dùng (hoặc một p
 dữ liệu mẫu hiện tại từng gây ra lỗi khởi động lại thật; phần việc mới không được lặp lại kiểu ghi
 đè này.
 
+## Ràng buộc Đặt chỗ & Đặt hẹn (Booking & Reservation)
+
+Các ràng buộc dưới đây áp dụng cho mọi luồng giữ chỗ (hold), xác nhận (confirm), hủy (cancel)
+và hết hạn (expire) trên cùng một tài nguyên hoặc khung giờ. Chúng bổ sung — không thay thế —
+Nguyên tắc V (an toàn đồng thời) và Nguyên tắc VIII (kiểm thử từ tiêu chí chấp nhận).
+
+### Nhất quán & chống đua dữ liệu (Concurrency & Consistency)
+Mọi thao tác giữ chỗ hoặc xác nhận trên cùng một tài nguyên/khung giờ PHẢI chống race condition
+bằng giao dịch, unique constraint/khóa dòng phù hợp, hoặc cơ chế idempotency key cho request gửi
+lại — không được chỉ kiểm tra rồi ghi ở hai bước riêng. Chuyển đổi trạng thái đặt chỗ PHẢI đi theo
+một state machine rõ ràng; mọi phép chuyển không hợp lệ PHẢI bị từ chối, không cho phép nhảy trạng
+thái sai quy tắc.
+
+### Thời gian & vòng đời giữ chỗ (Time & Expiration)
+Mọi mốc thời gian tạo, hết hạn, hủy, xác nhận PHẢI được lưu và đối chiếu theo múi giờ chuẩn thống
+nhất (UTC); chỉ quy đổi múi giờ khi hiển thị, không lưu hay so sánh theo giờ địa phương. Quá trình
+hết hạn giữ chỗ và giải phóng slot PHẢI có tính idempotent: chạy lặp lại hoặc chạy trễ không được
+gây lỗi dữ liệu cũng như không được giải phóng nhầm slot của lượt đặt mới.
+
+### Bảo mật, phân quyền & kiểm thử (Security, Validation & Testing)
+Trước khi ghi bất kỳ thay đổi trạng thái nào, PHẢI kiểm tra xác thực, phân quyền và validate dữ
+liệu đầu vào — thống nhất với ràng buộc "quyền sở hữu ở tầng service" đã nêu ở trên. Bắt buộc có
+unit test và integration test cho các trường hợp: đặt trùng đồng thời, giữ chỗ hết hạn tự động,
+gia hạn/xác nhận trước hạn, và gọi lại request trùng lặp (idempotency).
+
 ## Cách áp dụng khi viết yêu cầu, thiết kế hoặc task mới
 
 Thư mục `context/boi-canh-chung/` là nguồn sự thật về hệ thống đang chạy, có dẫn chứng dòng code,
@@ -181,8 +178,9 @@ Báo cáo của AI (review, test) PHẢI nêu rõ phần không kiểm tra đư�
 ## Governance
 
 Hiến pháp này có hiệu lực cao hơn mọi quy ước, mẫu (template) hay thói quen viết code khác trong
-repo. Mọi spec, plan, task hoặc PR PHẢI tự kiểm tra tuân thủ tám nguyên tắc ở trên trước khi coi
-là sẵn sàng rà soát; vi phạm phải được nêu rõ cùng lý do và phương án đơn giản hơn đã bị bỏ qua.
+repo. Mọi spec, plan, task hoặc PR PHẢI tự kiểm tra tuân thủ tám nguyên tắc cốt lõi và các ràng
+buộc ở trên trước khi coi là sẵn sàng rà soát; vi phạm phải được nêu rõ cùng lý do và phương án
+đơn giản hơn đã bị bỏ qua.
 
 **Sửa đổi:** Thay đổi hiến pháp (thêm/sửa/xóa nguyên tắc hoặc ràng buộc) PHẢI đi qua
 `/speckit-constitution`, kèm Sync Impact Report liệt kê phần đã đổi và các template/artefact phụ
@@ -195,7 +193,8 @@ thuộc cần rà soát lại. Không sửa trực tiếp file này bằng tay n
 - PATCH: diễn đạt lại cho rõ, sửa lỗi chính tả, hoặc tinh chỉnh không đổi nghĩa.
 
 **Rà soát tuân thủ:** Mỗi lần `/speckit-plan` hoặc `/speckit-tasks` chạy cho một tính năng mới,
-PHẢI đối chiếu kết quả với tám nguyên tắc ở trên (Constitution Check). Mọi sai lệch phải được ghi
-lại kèm lý do trong tài liệu thiết kế của tính năng đó, không được âm thầm bỏ qua.
+PHẢI đối chiếu kết quả với tám nguyên tắc cốt lõi và các ràng buộc ở trên (Constitution Check).
+Mọi sai lệch phải được ghi lại kèm lý do trong tài liệu thiết kế của tính năng đó, không được
+âm thầm bỏ qua.
 
-**Version**: 1.1.0 | **Ratified**: 2026-10-09 | **Last Amended**: 2026-10-09
+**Version**: 1.2.0 | **Ratified**: 2026-10-09 | **Last Amended**: 2026-12-29
